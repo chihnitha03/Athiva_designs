@@ -42,6 +42,7 @@ async function loadWishlist(){
       headers: { 'Authorization': 'Bearer ' + token }
     });
     if(res.status === 401){
+      localStorage.removeItem('token');
       return redirectToAuth();
     }
     if(!res.ok){

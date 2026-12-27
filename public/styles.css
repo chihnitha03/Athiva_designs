@@ -93,6 +93,9 @@ button, .button-link{font:inherit}
 .form-section{margin-bottom:1.5rem;padding-bottom:1.5rem;border-bottom:2px solid var(--gold)}
 .auth-page{min-height:100vh;background:linear-gradient(180deg,rgba(255,255,255,.98),#f7f1e4);padding:2rem 0;}
 .auth-card{background:rgba(255,255,255,.96);border:1px solid rgba(212,175,55,.25);border-radius:20px;max-width:560px;margin:0 auto;padding:2rem;box-shadow:0 22px 54px rgba(0,0,0,.12)}
+.password-reset-panel{margin-top:1rem;padding:1rem;border:1px solid rgba(139,0,0,.15);border-radius:12px;background:#fffaf0}
+.password-reset-panel h2{margin-top:0;color:var(--accent);font-size:1.2rem}
+.password-reset-panel p{color:var(--muted)}
 .auth-card h1{margin:0 0 1rem;color:var(--accent);font-size:2rem}
 .auth-tabs{display:flex;gap:1rem;margin-bottom:1.5rem}
 .tab-button{flex:1;padding:.85rem 1rem;border:1px solid #ddd;border-radius:10px;background:#fff;color:#444;cursor:pointer;font-weight:600;transition:all .2s}
@@ -100,6 +103,9 @@ button, .button-link{font:inherit}
 .auth-form{display:grid;gap:1rem}
 .auth-form label{font-weight:600;color:#333}
 .auth-form input{padding:.8rem 1rem;border:1px solid #ddd;border-radius:8px;font:inherit}
+.password-input-wrap{position:relative;display:flex;align-items:center}
+.password-input-wrap input{width:100%;padding-right:3rem}
+.password-toggle{position:absolute;right:.45rem;border:0;background:transparent;color:var(--accent);font-size:1.1rem;cursor:pointer;padding:.35rem}
 .auth-form button{background:var(--accent);color:#fff;border:none;padding:.9rem 1rem;border-radius:8px;cursor:pointer;font-weight:700;transition:background .2s}
 .auth-form button:hover{background:var(--accent-light)}
 .auth-footer{margin-top:1rem;color:#555;font-size:.95rem;text-align:center}
@@ -107,9 +113,14 @@ button, .button-link{font:inherit}
 .hidden{display:none !important}
 
 .profile-card{max-width:900px}
+.profile-actions{display:flex;gap:.75rem;flex-wrap:wrap;margin-top:1.25rem}
 .profile-section{margin:1.5rem 0}
 .profile-section h2{margin:0 0 1rem;color:var(--accent);font-size:1.1rem}
 .profile-row{display:flex;justify-content:space-between;padding:.75rem 1rem;border:1px solid #eee;border-radius:10px;background:#faf7f1;margin-bottom:.75rem}
+.email-prompt{padding:1rem;border:1px solid rgba(212,175,55,.6);border-radius:12px;background:#fffaf0;margin-top:1rem}
+.email-prompt p{margin:.35rem 0 .75rem;color:var(--muted)}
+.email-form{display:flex;gap:.6rem;align-items:center}
+.email-form input{flex:1;padding:.65rem .75rem;border:1px solid #ddd;border-radius:8px;font:inherit}
 .profile-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem}
 .wishlist-card{display:flex;gap:1rem;padding:1rem;border:1px solid #eee;border-radius:12px;background:#fff;align-items:center}
 .wishlist-card img{width:100px;height:100px;object-fit:cover;border-radius:10px}

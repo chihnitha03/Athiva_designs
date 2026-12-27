@@ -43,6 +43,19 @@ CREATE TABLE IF NOT EXISTS order_items (
   price INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS password_reset_tokens (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL,
+  expires_at TIMESTAMP NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  used_at TIMESTAMP,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS password_reset_tokens_user_idx
+  ON password_reset_tokens(user_id, created_at DESC);
+
 -- Sample products with stock
 INSERT INTO products(name,price,image,category,quantity) VALUES
 ('Mehendi Green Georgette saree',1500,'/images/p1.png','Georgette',5),

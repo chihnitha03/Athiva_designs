@@ -20,6 +20,21 @@ const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-change-this';
 const FALLBACK_ADMIN_USERNAME = process.env.ADMIN_USERNAME || 'Athiva_designs';
 const FALLBACK_ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'Athiva_17042003';
 
+const passwordResetTableReady = pool.query(`
+  CREATE TABLE IF NOT EXISTS password_reset_tokens (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash TEXT NOT NULL,
+    expires_at TIMESTAMP NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    used_at TIMESTAMP,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  )
+`).catch(error => {
+  console.error('Password reset table setup failed:', error.message);
+  throw error;
+});
+
 const mailTransport = process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASSWORD
   ? nodemailer.createTransport({
       host: process.env.SMTP_HOST,
@@ -32,14 +47,25 @@ const mailTransport = process.env.SMTP_HOST && process.env.SMTP_USER && process.
 if (!mailTransport) console.warn('Email notifications are disabled: configure SMTP_HOST, SMTP_USER, and SMTP_PASSWORD in .env.');
 if (!process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET) console.warn('UPI payments are disabled: configure RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in .env.');
 
-async function sendEmail({ to, subject, text }) {
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, character => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[character]));
+}
+
+function emailLayout(title, content) {
+  return `<!doctype html><html><body style="margin:0;background:#f7efe6;font-family:Arial,sans-serif;color:#241515;padding:24px;"><div style="max-width:620px;margin:0 auto;background:#fff;border:1px solid #ead9b5;border-radius:14px;overflow:hidden;"><div style="background:#1a0a0a;color:#d4af37;padding:24px;text-align:center;"><h1 style="margin:0;font-size:24px;">Athiva Designs</h1></div><div style="padding:28px;"><h2 style="color:#8b0000;margin-top:0;">${title}</h2>${content}</div><div style="background:#faf7f1;color:#6b5a55;padding:16px 28px;font-size:12px;text-align:center;">Thank you for choosing Athiva Designs.</div></div></body></html>`;
+}
+
+async function sendEmail({ to, subject, text, html }) {
   if (!mailTransport || !to) return;
   try {
     await mailTransport.sendMail({
-      from: process.env.EMAIL_FROM || process.env.SMTP_USER,
+      from: process.env.EMAIL_FROM || 'athivadesigns@gmail.com',
       to,
       subject,
-      text
+      text,
+      html
     });
   } catch (err) {
     console.error('Email notification failed:', err.message);
@@ -62,6 +88,10 @@ function calculateOrderTotal(items, rows) {
 
 function generateToken(user) {
   return jwt.sign({ id: user.id, username: user.username }, JWT_SECRET, { expiresIn: '7d' });
+}
+
+function hashResetToken(token) {
+  return crypto.createHash('sha256').update(token).digest('hex');
 }
 
 async function getUserByUsername(username) {
@@ -136,7 +166,12 @@ app.post('/api/auth/register', async (req, res) => {
     );
     const user = result.rows[0];
     const token = generateToken(user);
-    await sendEmail({ to: user.email, subject: 'Welcome to Athiva Designs', text: `Hello ${user.username},\n\nYour Athiva Designs account has been created successfully.` });
+    await sendEmail({
+      to: user.email,
+      subject: 'Welcome to Athiva Designs',
+      text: `Hello ${user.username},\n\nYour Athiva Designs account has been created successfully.`,
+      html: emailLayout('Welcome to Athiva Designs', `<p>Hello ${escapeHtml(user.username)},</p><p>Your account has been created successfully.</p>`)
+    });
     res.json({ token, user });
   } catch (err) {
     console.error(err);
@@ -157,6 +192,84 @@ app.post('/api/auth/login', async (req, res) => {
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Server error' });
+  }
+});
+
+app.post('/api/auth/forgot-password', async (req, res) => {
+  try {
+    await passwordResetTableReady;
+    const email = String(req.body.email || '').trim().toLowerCase();
+    if (!/^\S+@\S+\.\S+$/.test(email)) {
+      return res.status(400).json({ error: 'Enter a valid email address' });
+    }
+    const userResult = await pool.query(
+      'SELECT id,username,email FROM users WHERE lower(email)=lower($1)',
+      [email]
+    );
+    const genericMessage = 'If an account uses that email, an OTP has been sent.';
+    if (!userResult.rows.length) return res.json({ message: genericMessage });
+
+    const user = userResult.rows[0];
+    const otp = String(crypto.randomInt(100000, 1000000));
+    await pool.query(
+      'UPDATE password_reset_tokens SET used_at=CURRENT_TIMESTAMP WHERE user_id=$1 AND used_at IS NULL',
+      [user.id]
+    );
+    await pool.query(
+      `INSERT INTO password_reset_tokens(user_id,token_hash,expires_at)
+       VALUES($1,$2,CURRENT_TIMESTAMP + INTERVAL '10 minutes')`,
+      [user.id, hashResetToken(otp)]
+    );
+    await sendEmail({
+      to: user.email,
+      subject: 'Your Athiva Designs password reset OTP',
+      text: `Hello ${user.username},\n\nYour password reset OTP is ${otp}. It expires in 10 minutes. If you did not request this, ignore this email.`,
+      html: emailLayout('Reset your password', `<p>Hello ${escapeHtml(user.username)},</p><p>Use this one-time password to reset your password:</p><div style="font-size:30px;letter-spacing:8px;font-weight:700;text-align:center;color:#8b0000;padding:18px;background:#faf7f1;border-radius:10px;">${otp}</div><p>This OTP expires in 10 minutes.</p>`)
+    });
+    res.json({ message: genericMessage });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Unable to start password reset' });
+  }
+});
+
+app.post('/api/auth/reset-password', async (req, res) => {
+  try {
+    await passwordResetTableReady;
+    const email = String(req.body.email || '').trim().toLowerCase();
+    const otp = String(req.body.otp || '').trim();
+    const newPassword = String(req.body.newPassword || '');
+    if (!/^\S+@\S+\.\S+$/.test(email) || !/^\d{6}$/.test(otp)) {
+      return res.status(400).json({ error: 'Enter the email and 6-digit OTP' });
+    }
+    if (newPassword.length < 6) {
+      return res.status(400).json({ error: 'New password must contain at least 6 characters' });
+    }
+    const userResult = await pool.query(
+      'SELECT id FROM users WHERE lower(email)=lower($1)',
+      [email]
+    );
+    const user = userResult.rows[0];
+    if (!user) return res.status(400).json({ error: 'Invalid or expired OTP' });
+    const resetResult = await pool.query(
+      `SELECT id,token_hash,attempts FROM password_reset_tokens
+       WHERE user_id=$1 AND used_at IS NULL AND expires_at>CURRENT_TIMESTAMP
+       ORDER BY created_at DESC LIMIT 1`,
+      [user.id]
+    );
+    const reset = resetResult.rows[0];
+    if (!reset || reset.attempts >= 5) return res.status(400).json({ error: 'Invalid or expired OTP' });
+    if (hashResetToken(otp) !== reset.token_hash) {
+      await pool.query('UPDATE password_reset_tokens SET attempts=attempts+1 WHERE id=$1', [reset.id]);
+      return res.status(400).json({ error: 'Invalid or expired OTP' });
+    }
+    const passwordHash = await bcrypt.hash(newPassword, 10);
+    await pool.query('UPDATE users SET password_hash=$1 WHERE id=$2', [passwordHash, user.id]);
+    await pool.query('UPDATE password_reset_tokens SET used_at=CURRENT_TIMESTAMP WHERE id=$1', [reset.id]);
+    res.json({ message: 'Password changed successfully. You can now log in.' });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Unable to reset password' });
   }
 });
 
@@ -347,13 +460,13 @@ app.get('/api/wishlist', authMiddleware, async (req, res) => {
 app.get('/api/profile', authMiddleware, async (req, res) => {
   try {
     const userId = req.user.id;
-    const userRes = await pool.query('SELECT id,username,created_at FROM users WHERE id=$1', [userId]);
+    const userRes = await pool.query('SELECT id,username,email,created_at FROM users WHERE id=$1', [userId]);
     const wishlistRes = await pool.query(
       'SELECT p.* FROM products p JOIN wishlist w ON p.id=w.product_id WHERE w.user_id=$1',
       [userId]
     );
     const ordersRes = await pool.query(
-      "SELECT o.id,o.total,o.address,o.phone,o.created_at, COALESCE(json_agg(json_build_object('product_id',oi.product_id,'name',p.name,'image',p.image,'category',p.category,'qty',oi.quantity,'price',oi.price)) FILTER (WHERE oi.id IS NOT NULL), '[]') items FROM orders o LEFT JOIN order_items oi ON oi.order_id=o.id LEFT JOIN products p ON p.id=oi.product_id WHERE o.user_id=$1 GROUP BY o.id ORDER BY o.created_at DESC",
+      "WITH user_orders AS (SELECT o.*, ROW_NUMBER() OVER (PARTITION BY o.user_id ORDER BY o.created_at, o.id) AS user_order_number FROM orders o WHERE o.user_id=$1) SELECT uo.id,uo.user_order_number,uo.total,uo.address,uo.phone,uo.created_at, COALESCE(json_agg(json_build_object('product_id',oi.product_id,'name',p.name,'image',p.image,'category',p.category,'qty',oi.quantity,'price',oi.price)) FILTER (WHERE oi.id IS NOT NULL), '[]') items FROM user_orders uo LEFT JOIN order_items oi ON oi.order_id=uo.id LEFT JOIN products p ON p.id=oi.product_id GROUP BY uo.id,uo.user_order_number,uo.total,uo.address,uo.phone,uo.created_at ORDER BY uo.created_at DESC",
       [userId]
     );
     const orderCountRes = await pool.query('SELECT COUNT(*)::int AS count FROM orders WHERE user_id=$1', [userId]);
@@ -369,12 +482,37 @@ app.get('/api/profile', authMiddleware, async (req, res) => {
   }
 });
 
+app.put('/api/profile/email', authMiddleware, async (req, res) => {
+  try {
+    const email = String(req.body.email || '').trim().toLowerCase();
+    if (!/^\S+@\S+\.\S+$/.test(email)) return res.status(400).json({ error: 'Enter a valid email address' });
+    const existing = await pool.query('SELECT id FROM users WHERE lower(email)=lower($1) AND id<>$2', [email, req.user.id]);
+    if (existing.rowCount) return res.status(400).json({ error: 'That email is already linked to another account' });
+    const result = await pool.query('UPDATE users SET email=$1 WHERE id=$2 RETURNING username,email', [email, req.user.id]);
+    if (!result.rows.length) return res.status(404).json({ error: 'User not found' });
+    const user = result.rows[0];
+    await sendEmail({
+      to: user.email,
+      subject: 'Athiva Designs email saved',
+      text: `Hello ${user.username},\n\nYour email has been saved to your Athiva Designs account. Future order confirmations will be sent here.`,
+      html: emailLayout('Email saved', `<p>Hello ${escapeHtml(user.username)},</p><p>Your email has been saved to your Athiva Designs account.</p><p>Future order confirmations will be sent to this address.</p>`)
+    });
+    res.json({ user });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Unable to save email' });
+  }
+});
+
 app.post('/api/orders', authMiddleware, async (req, res) => {
   const client = await pool.connect();
   try {
     const userId = req.user.id;
     const { items, address, phone, paymentMethod = 'cod', razorpayOrderId, razorpayPaymentId, razorpaySignature } = req.body;
     if (!items || !items.length) return res.status(400).json({ error: 'No items' });
+    const orderUserRes = await pool.query('SELECT username,email FROM users WHERE id=$1', [userId]);
+    const orderUser = orderUserRes.rows[0];
+    if (!orderUser?.email) return res.status(400).json({ error: 'Please add your email in Profile before placing an order' });
     if (!phone || !/^[6-9]\d{9}$/.test(String(phone).trim())) {
       return res.status(400).json({ error: 'Enter a valid 10-digit Indian mobile number starting with 6, 7, 8 or 9' });
     }
@@ -415,16 +553,21 @@ app.post('/api/orders', authMiddleware, async (req, res) => {
         [orderId, product.id, Number(it.qty), product.price]
       );
     }
+    const orderNumberRes = await client.query('SELECT COUNT(*)::int AS number FROM orders WHERE user_id=$1 AND id <= $2', [userId, orderId]);
+    const orderNumber = orderNumberRes.rows[0].number;
     await client.query('COMMIT');
-    const userRes = await pool.query('SELECT username,email FROM users WHERE id=$1', [userId]);
-    const user = userRes.rows[0];
+    const user = orderUser;
     const paymentLabel = paymentMethod === 'upi' ? 'UPI (Razorpay)' : 'Cash on Delivery';
+    const emailItemsHtml = items.map(item => {
+      const product = productMap[Number(item.productId)];
+      return `<tr><td style="padding:8px;border-bottom:1px solid #eee;">${escapeHtml(product.name)}</td><td style="padding:8px;border-bottom:1px solid #eee;text-align:center;">${Number(item.qty)}</td><td style="padding:8px;border-bottom:1px solid #eee;text-align:right;">₹${product.price * Number(item.qty)}</td></tr>`;
+    }).join('');
     await sendEmail({
       to: user?.email,
-      subject: `Athiva Designs order confirmation #${orderId}`,
+      subject: `Athiva Designs order confirmation #${orderNumber}`,
       text: `Hello ${user?.username || ''},
 
-Your order #${orderId} has been placed successfully.
+Your order #${orderNumber} has been placed successfully.
 
 Saree details:
 ${emailItems}
@@ -434,9 +577,10 @@ Total: ₹${total}
 Phone: ${phone}
 Shipping address: ${address}
 
-Thank you for shopping with Athiva Designs.`
+Thank you for shopping with Athiva Designs.`,
+      html: emailLayout(`Order confirmation #${orderNumber}`, `<p>Hello ${escapeHtml(user?.username)},</p><p>Your order has been placed successfully.</p><h3 style="color:#8b0000;">Saree details</h3><table style="width:100%;border-collapse:collapse;"><thead><tr><th style="text-align:left;padding:8px;background:#faf7f1;">Saree</th><th style="padding:8px;background:#faf7f1;">Qty</th><th style="text-align:right;padding:8px;background:#faf7f1;">Amount</th></tr></thead><tbody>${emailItemsHtml}</tbody></table><p><strong>Payment method:</strong> ${escapeHtml(paymentLabel)}<br><strong>Total:</strong> ₹${total}<br><strong>Phone:</strong> ${escapeHtml(phone)}</p><p><strong>Shipping address:</strong><br>${escapeHtml(address).replace(/\n/g, '<br>')}</p>`)
     });
-    res.json({ success: true, orderId });
+    res.json({ success: true, orderId, orderNumber });
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     console.error(err);

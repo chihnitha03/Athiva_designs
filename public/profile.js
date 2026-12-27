@@ -2,12 +2,17 @@ const API_BASE = window.location.protocol === 'file:' || window.location.hostnam
   ? 'http://localhost:4000/api'
   : `${window.location.origin}/api`;
 const profileUsername = document.getElementById('profile-username');
+const profileEmail = document.getElementById('profile-email');
 const profileCreated = document.getElementById('profile-created');
 const profileOrderCount = document.getElementById('profile-order-count');
 const wishlistItems = document.getElementById('wishlist-items');
 const orderHistory = document.getElementById('order-history');
 const profileStatus = document.getElementById('profile-status');
 const logoutBtn = document.getElementById('logout-btn');
+const emailPrompt = document.getElementById('email-prompt');
+const emailForm = document.getElementById('email-form');
+const emailInput = document.getElementById('profile-email-input');
+const emailFormMessage = document.getElementById('email-form-message');
 
 function getToken(){
   return localStorage.getItem('token');
@@ -15,6 +20,18 @@ function getToken(){
 
 function redirectToAuth(){
   window.location.href = 'auth.html';
+}
+
+function showProfileUnavailable(message){
+  profileStatus.textContent = message;
+  profileUsername.textContent = '-';
+  profileEmail.textContent = 'Not available';
+  profileCreated.textContent = '-';
+  profileOrderCount.textContent = '0';
+  emailPrompt.classList.add('hidden');
+  logoutBtn.classList.add('hidden');
+  wishlistItems.innerHTML = '<p>Log in to view your wishlist.</p>';
+  orderHistory.innerHTML = '<p>Log in to view your order history.</p>';
 }
 
 function renderWishlist(items){
@@ -42,7 +59,7 @@ function renderOrders(orders){
   orderHistory.innerHTML = orders.map(order => `
     <div class="order-card">
       <div class="order-header">
-        <strong>Order #${order.id}</strong>
+        <strong>Order #${order.user_order_number || order.id}</strong>
         <span>₹${order.total}</span>
       </div>
       <div class="small-text">Placed on ${new Date(order.created_at).toLocaleDateString()}</div>
@@ -65,17 +82,24 @@ async function loadProfile(){
     const res = await fetch(`${API_BASE}/profile`, { headers:{ 'Authorization': 'Bearer '+token } });
     const data = await res.json();
     if(!res.ok){
-      profileStatus.textContent = data.error || 'Unable to load profile.';
+      if(res.status === 401){
+        localStorage.removeItem('token');
+        return redirectToAuth();
+      }
+      showProfileUnavailable(data.error || 'Unable to load profile. Please log in again.');
       return;
     }
     profileUsername.textContent = data.user.username;
+    profileEmail.textContent = data.user.email || 'Not added yet';
     profileCreated.textContent = new Date(data.user.created_at).toLocaleDateString();
     profileOrderCount.textContent = data.orderCount ?? (data.orders || []).length;
+    emailPrompt.classList.toggle('hidden', Boolean(data.user.email));
+    logoutBtn.classList.remove('hidden');
     renderWishlist(data.wishlist || []);
     renderOrders(data.orders || []);
     profileStatus.textContent = 'Welcome back!';
   }catch(err){
-    profileStatus.textContent = 'Network error while loading profile.';
+    showProfileUnavailable('Unable to connect to the server. Please log in again.');
   }
 }
 
@@ -85,3 +109,24 @@ logoutBtn.addEventListener('click', ()=>{
 });
 
 loadProfile();
+
+emailForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  emailFormMessage.textContent = 'Saving email...';
+  try {
+    const res = await fetch(`${API_BASE}/profile/email`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + getToken() },
+      body: JSON.stringify({ email: emailInput.value.trim() })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      emailFormMessage.textContent = data.error || 'Unable to save email.';
+      return;
+    }
+    emailFormMessage.textContent = 'Email saved successfully.';
+    loadProfile();
+  } catch (err) {
+    emailFormMessage.textContent = 'Network error while saving email.';
+  }
+});

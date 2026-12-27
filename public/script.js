@@ -466,6 +466,7 @@ $$('#products-menu a').forEach(link => {
     const cat = this.dataset.cat;
     if(cat === 'All') { filteredProducts = []; }
     else { filteredProducts = products.filter(p => p.category === cat); }
+    $('#products-dropdown').textContent = `${cat === 'All' ? 'Products' : cat} ▾`;
     renderProducts();
     $('#products-dropdown').closest('.dropdown').classList.remove('open');
   });
