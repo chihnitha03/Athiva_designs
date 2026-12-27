@@ -3,6 +3,16 @@ const API_BASE = window.location.protocol === 'file:' || window.location.hostnam
   : `${window.location.origin}/api`;
 const loginForm = document.getElementById('admin-login-form');
 const message = document.getElementById('admin-message');
+const adminPassword = document.getElementById('admin-password');
+const toggleAdminPassword = document.getElementById('toggle-admin-password');
+
+toggleAdminPassword.addEventListener('click', () => {
+  const visible = adminPassword.type === 'text';
+  adminPassword.type = visible ? 'password' : 'text';
+  toggleAdminPassword.textContent = visible ? '👁' : '🙈';
+  toggleAdminPassword.setAttribute('aria-label', visible ? 'Show password' : 'Hide password');
+  toggleAdminPassword.setAttribute('aria-pressed', String(!visible));
+});
 
 function saveAdminToken(token){
   localStorage.setItem('admin_token', token);

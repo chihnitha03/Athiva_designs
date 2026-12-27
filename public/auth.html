@@ -34,9 +34,39 @@
           <label for="login-username">Username</label>
           <input id="login-username" name="username" type="text" placeholder="Your username" required>
           <label for="login-password">Password</label>
-          <input id="login-password" name="password" type="password" placeholder="Your password" required>
+          <div class="password-input-wrap">
+            <input id="login-password" name="password" type="password" placeholder="Your password" required>
+            <button class="password-toggle" type="button" data-password-toggle="login-password" aria-label="Show password">👁</button>
+          </div>
           <button type="submit">Login</button>
+          <button id="forgot-password-btn" class="button-link" type="button">Forgot password?</button>
         </form>
+
+        <section id="password-reset-panel" class="password-reset-panel hidden">
+          <h2>Reset your password</h2>
+          <p>Enter your registered email address to receive a 6-digit OTP.</p>
+          <form id="forgot-password-form" class="auth-form">
+            <label for="forgot-email">Registered email</label>
+            <input id="forgot-email" type="email" required placeholder="you@example.com">
+            <button type="submit">Send OTP</button>
+          </form>
+          <form id="reset-password-form" class="auth-form hidden">
+            <label for="reset-otp">OTP</label>
+            <input id="reset-otp" type="text" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required placeholder="6-digit OTP">
+            <label for="new-password">New password</label>
+            <div class="password-input-wrap">
+              <input id="new-password" type="password" minlength="6" required placeholder="At least 6 characters">
+              <button class="password-toggle" type="button" data-password-toggle="new-password" aria-label="Show password">👁</button>
+            </div>
+            <label for="new-password-confirm">Confirm new password</label>
+            <div class="password-input-wrap">
+              <input id="new-password-confirm" type="password" minlength="6" required placeholder="Repeat new password">
+              <button class="password-toggle" type="button" data-password-toggle="new-password-confirm" aria-label="Show password">👁</button>
+            </div>
+            <button type="submit">Change Password</button>
+          </form>
+          <button id="back-to-login-btn" class="button-link" type="button">Back to login</button>
+        </section>
 
         <form id="register-form" class="auth-form hidden">
           <label for="register-username">Username</label>
@@ -44,9 +74,15 @@
           <label for="register-email">Email</label>
           <input id="register-email" name="email" type="email" placeholder="you@example.com" required>
           <label for="register-password">Password</label>
-          <input id="register-password" name="password" type="password" placeholder="Choose a password" required>
+          <div class="password-input-wrap">
+            <input id="register-password" name="password" type="password" placeholder="Choose a password" required>
+            <button class="password-toggle" type="button" data-password-toggle="register-password" aria-label="Show password">👁</button>
+          </div>
           <label for="register-password-confirm">Confirm Password</label>
-          <input id="register-password-confirm" name="passwordConfirm" type="password" placeholder="Repeat your password" required>
+          <div class="password-input-wrap">
+            <input id="register-password-confirm" name="passwordConfirm" type="password" placeholder="Repeat your password" required>
+            <button class="password-toggle" type="button" data-password-toggle="register-password-confirm" aria-label="Show password">👁</button>
+          </div>
           <button type="submit">Register</button>
         </form>
 

@@ -30,8 +30,18 @@
         <section class="profile-section">
           <h2>Account</h2>
           <div class="profile-row"><strong>Username:</strong> <span id="profile-username"></span></div>
+          <div class="profile-row"><strong>Email:</strong> <span id="profile-email">Not added yet</span></div>
           <div class="profile-row"><strong>Member since:</strong> <span id="profile-created"></span></div>
           <div class="profile-row"><strong>Total orders:</strong> <span id="profile-order-count">0</span></div>
+          <div id="email-prompt" class="email-prompt hidden">
+            <strong>Add your email address</strong>
+            <p>We need your email to send order confirmations and account updates.</p>
+            <form id="email-form" class="email-form">
+              <input id="profile-email-input" type="email" placeholder="you@example.com" required>
+              <button class="button-primary" type="submit">Save Email</button>
+            </form>
+            <div id="email-form-message" class="small-text"></div>
+          </div>
         </section>
 
         <section class="profile-section">
@@ -44,7 +54,9 @@
           <div id="order-history" class="profile-orders"></div>
         </section>
 
-        <button id="logout-btn" class="button-link" type="button">Logout</button>
+        <div class="profile-actions">
+          <button id="logout-btn" class="button-link hidden" type="button">Logout</button>
+        </div>
       </div>
     </main>
 

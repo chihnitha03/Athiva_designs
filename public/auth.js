@@ -7,8 +7,41 @@ const loginForm = document.getElementById('login-form');
 const registerForm = document.getElementById('register-form');
 const authMessage = document.getElementById('auth-message');
 const googleSignin = document.getElementById('google-signin');
+const passwordResetPanel = document.getElementById('password-reset-panel');
+const forgotPasswordForm = document.getElementById('forgot-password-form');
+const resetPasswordForm = document.getElementById('reset-password-form');
+const forgotEmail = document.getElementById('forgot-email');
+
+document.querySelectorAll('[data-password-toggle]').forEach(toggle => {
+  toggle.addEventListener('click', () => {
+    const input = document.getElementById(toggle.dataset.passwordToggle);
+    const visible = input.type === 'text';
+    input.type = visible ? 'password' : 'text';
+    toggle.textContent = visible ? '👁' : '🙈';
+    toggle.setAttribute('aria-label', visible ? 'Show password' : 'Hide password');
+  });
+});
+
+function showPasswordReset(){
+  loginForm.classList.add('hidden');
+  registerForm.classList.add('hidden');
+  googleSignin.classList.add('hidden');
+  passwordResetPanel.classList.remove('hidden');
+  resetPasswordForm.classList.add('hidden');
+  loginTab.classList.remove('active');
+  registerTab.classList.remove('active');
+  authMessage.textContent = 'We will send an OTP to your registered email address.';
+}
+
+function hidePasswordReset(){
+  passwordResetPanel.classList.add('hidden');
+  googleSignin.classList.remove('hidden');
+  showLogin();
+}
 
 function showLogin(){
+  passwordResetPanel.classList.add('hidden');
+  googleSignin.classList.remove('hidden');
   loginTab.classList.add('active');
   registerTab.classList.remove('active');
   loginForm.classList.remove('hidden');
@@ -19,6 +52,8 @@ function showLogin(){
 }
 
 function showRegister(){
+  passwordResetPanel.classList.add('hidden');
+  googleSignin.classList.remove('hidden');
   loginTab.classList.remove('active');
   registerTab.classList.add('active');
   loginForm.classList.add('hidden');
@@ -30,6 +65,8 @@ function showRegister(){
 
 loginTab.addEventListener('click', showLogin);
 registerTab.addEventListener('click', showRegister);
+document.getElementById('forgot-password-btn').addEventListener('click', showPasswordReset);
+document.getElementById('back-to-login-btn').addEventListener('click', hidePasswordReset);
 
 function saveToken(token){
   localStorage.setItem('token', token);
@@ -104,6 +141,31 @@ registerForm.addEventListener('submit', async event => {
   window.location.href = 'profile.html';
 });
 
+forgotPasswordForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const email = forgotEmail.value.trim();
+  const { ok, data } = await sendAuthRequest(`${API_BASE}/auth/forgot-password`, { email });
+  if(!ok) return alert(data.error || 'Unable to send OTP');
+  alert(data.message || 'If the email is registered, an OTP has been sent.');
+  resetPasswordForm.classList.remove('hidden');
+});
+
+resetPasswordForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const otp = document.getElementById('reset-otp').value.trim();
+  const newPassword = document.getElementById('new-password').value;
+  const confirmPassword = document.getElementById('new-password-confirm').value;
+  if(newPassword !== confirmPassword) return alert('Passwords do not match');
+  const { ok, data } = await sendAuthRequest(`${API_BASE}/auth/reset-password`, {
+    email: forgotEmail.value.trim(), otp, newPassword
+  });
+  if(!ok) return alert(data.error || 'Unable to reset password');
+  alert(data.message || 'Password changed successfully');
+  resetPasswordForm.reset();
+  forgotPasswordForm.reset();
+  hidePasswordReset();
+});
+
 logoutBtn.addEventListener('click', () => {
   localStorage.removeItem('token');
   alert('You have been logged out.');
@@ -111,10 +173,21 @@ logoutBtn.addEventListener('click', () => {
   logoutBtn.classList.add('hidden');
 });
 
-function updateAuthState(){
-  if(localStorage.getItem('token')){
-    logoutBtn.classList.remove('hidden');
-  } else {
+async function updateAuthState(){
+  const token = localStorage.getItem('token');
+  logoutBtn.classList.add('hidden');
+  if(!token) return;
+  try {
+    const response = await fetch(`${API_BASE}/profile`, {
+      headers: { Authorization: 'Bearer ' + token }
+    });
+    if(response.ok){
+      logoutBtn.classList.remove('hidden');
+    } else {
+      localStorage.removeItem('token');
+    }
+  } catch(err) {
+    // Do not show Logout when the token cannot be verified.
     logoutBtn.classList.add('hidden');
   }
 }
